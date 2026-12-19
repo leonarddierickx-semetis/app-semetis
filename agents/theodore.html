@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Theodore</title>
+<meta name="claude:search" content="Persoonlijke spraakassistent met een getekend gezicht en een drukknop om te praten. Hij leest mail, agenda en takenlijst en geeft een ochtendbriefing met prioriteiten, hardop en op het scherm. Lijkt op een slimme speaker of avatar-chatbot.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#0a2540;--ink:#ffffff;--field:#8fd3ff;--fieldInk:#0a2540;--acc:#ff5c8a;--accInk:#0a2540;--card:#0f2f52;--soft:#174a7a;--line:#ffffff2e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button{font:inherit;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 40px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{position:sticky;top:16px;background:var(--field);color:var(--fieldInk);border-radius:28px;padding:22px;display:grid;gap:14px;justify-items:center;overflow:hidden}
+@media(max-width:820px){.stage{position:static}}
+h1{font:300 48px/1.05 'Hanken Grotesk',system-ui,sans-serif;font-size:clamp(36px,6vw,52px);line-height:1.05;margin:0;justify-self:start}
+.role{margin:-8px 0 0;justify-self:start;opacity:.85}
+svg.face{width:min(100%,340px);height:auto;display:block}
+.status{font-size:15px;min-height:1.6em;text-align:center}
+.talk{width:100%;max-width:340px;min-height:64px;border:0;border-radius:999px;background:var(--acc);color:var(--accInk);font-weight:700;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none}
+.talk[data-on="1"]{filter:brightness(1.15);transform:scale(.98)}
+.talk:disabled{opacity:.5;cursor:default}
+.hint{font-size:13px;opacity:.8;text-align:center;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chips button{min-height:44px;border-radius:999px;border:1.5px solid currentColor;background:transparent;color:inherit;padding:6px 16px;font-size:15px}
+.panel{display:grid;gap:14px}
+.log{display:grid;gap:12px}
+.msg{border-radius:18px;padding:14px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.me{background:var(--soft);justify-self:end;max-width:85%}
+.msg.ai{background:var(--card);border:1px solid var(--line)}
+.msg.ai .say{font-size:18px;font-weight:600;margin-bottom:6px}
+.msg.ai .more{font-size:15px}
+.msg.tool{font-size:13px;opacity:.7;padding:2px 16px}
+.empty{opacity:.75}
+form{display:flex;gap:8px}
+textarea{flex:1;min-height:52px;max-height:200px;resize:vertical;border-radius:16px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);padding:12px 14px;font:16px/1.4 inherit;font-family:inherit}
+form button,.row button{min-height:52px;border-radius:16px;border:0;background:var(--ink);color:var(--bg);padding:0 18px;font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;font-size:14px;opacity:.85}
+.row button{min-height:44px;background:transparent;color:var(--ink);border:1.5px solid var(--line);font-weight:500}
+.note{font-size:13px;opacity:.75;margin:0}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+.eye{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
+@keyframes pulse{0%,100%{opacity:.25}50%{opacity:.9}}
+.ring{opacity:0;transition:opacity .3s}
+[data-state=listening] .ring{opacity:1}
+[data-state=thinking] .ring{animation:pulse 1.2s infinite}
+@media(prefers-reduced-motion:reduce){.eye,[data-state=thinking] .ring{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<section class="stage" id="stage" data-state="idle">
+<h1>Theodore</h1>
+<p class="role">Je ochtendbriefing: mail, agenda en Asana.</p>
+<svg class="face" viewBox="0 0 300 300" role="img" aria-label="Theodore">
+<circle class="ring" cx="150" cy="150" r="142" fill="none" stroke="#ff5c8a" stroke-width="8"/>
+<rect x="62" y="52" width="176" height="190" rx="84" fill="#ffffff"/>
+<path d="M78 112 C 90 40, 210 40, 222 112 C 200 84, 110 78, 78 112Z" fill="#0a2540"/>
+<g class="eye"><circle cx="116" cy="146" r="11" fill="#0a2540"/></g>
+<g class="eye"><circle cx="184" cy="146" r="11" fill="#0a2540"/></g>
+<circle cx="116" cy="146" r="25" fill="none" stroke="#0a2540" stroke-width="5"/>
+<circle cx="184" cy="146" r="25" fill="none" stroke="#0a2540" stroke-width="5"/>
+<path d="M141 146 H159" stroke="#0a2540" stroke-width="5"/>
+<circle cx="96" cy="182" r="9" fill="#ff5c8a" opacity=".35"/><circle cx="204" cy="182" r="9" fill="#ff5c8a" opacity=".35"/>
+<path class="mouth" d="M126 196 Q150 212 174 196 Q150 204 126 196Z" fill="#0a2540" stroke="#0a2540" stroke-width="4" stroke-linejoin="round"/>
+<path d="M120 252 L150 266 L120 280Z M180 252 L150 266 L180 280Z" fill="#ff5c8a"/><circle cx="150" cy="266" r="7" fill="#ff5c8a"/>
+</svg>
+<div class="status" id="status" aria-live="polite">Klaar. Hou de knop ingedrukt en praat.</div>
+<button class="talk" id="talk" type="button">Hou ingedrukt om te praten</button>
+<p class="hint">Of hou de spatiebalk ingedrukt. Loslaten = versturen.</p>
+<div class="chips" id="chips"></div>
+</section>
+<section class="panel">
+<div class="row"><span id="caps">Verbinden…</span><span><button id="mute" type="button">Stem: aan</button> <button id="clear" type="button">Nieuw gesprek</button></span></div>
+<div class="log" id="log"><p class="empty">Druk op "Ochtendbriefing" of hou de knop ingedrukt en vraag wat vandaag telt.</p></div>
+<form id="f"><textarea id="q" placeholder="Of typ je vraag…" rows="2"></textarea><button type="submit">Stuur</button></form>
+<p class="note">Theodore leest Gmail, Google Calendar en Asana met jouw eigen connectors. Hij verstuurt nooit mails: hoogstens een draft, en enkel als je erom vraagt.</p>
+</section>
+</main>
+<script>
+const CFG = {id:"theodore",name:"Theodore",voice:"rounded",empty:"Druk op \"Ochtendbriefing\" of hou de knop ingedrukt en vraag wat vandaag telt.",tools:[{"as": "gmail_search", "server": "Gmail", "tool": "search_threads", "label": "Gmail doorzoeken", "desc": "Zoek mailthreads in Gmail met Gmail-zoeksyntax. Previews zijn onvolledig: lees belangrijke threads met gmail_read_thread."}, {"as": "gmail_read_thread", "server": "Gmail", "tool": "get_thread", "label": "Mail lezen", "desc": "Lees een volledige mailthread (PLAIN_TEXT)."}, {"as": "gmail_create_draft", "server": "Gmail", "tool": "create_draft", "label": "Draft maken in Gmail", "desc": "Maak een DRAFT (wordt niet verstuurd). Alleen op expliciete vraag van Leo."}, {"as": "calendar_list_events", "server": "Google Calendar", "tool": "list_events", "label": "Agenda lezen", "desc": "Lijst agenda-items. startTime/endTime ISO zonder Z of offset, bv 2026-12-19T00:00:00."}, {"as": "asana_my_tasks", "server": "Asana", "tool": "get_my_tasks", "label": "Asana-taken ophalen", "desc": "Taken toegewezen aan Leo. completed_since 'now' = enkel open taken."}, {"as": "asana_get_task", "server": "Asana", "tool": "get_task", "label": "Asana-taak lezen", "desc": "Details en comments van één Asana-taak."}],fallback:{"Gmail/search_threads": {"type": "object", "properties": {"query": {"type": "string"}, "pageSize": {"type": "integer"}, "view": {"type": "string"}}, "additionalProperties": true}, "Gmail/get_thread": {"type": "object", "properties": {"threadId": {"type": "string"}, "messageFormat": {"type": "string"}}, "additionalProperties": true, "required": ["threadId"]}, "Gmail/create_draft": {"type": "object", "properties": {"to": {"type": "array", "items": {"type": "string"}}, "cc": {"type": "array", "items": {"type": "string"}}, "subject": {"type": "string"}, "body": {"type": "string"}, "replyToMessageId": {"type": "string"}, "includeSignature": {"type": "boolean"}}, "additionalProperties": true}, "Google Calendar/list_events": {"type": "object", "properties": {"startTime": {"type": "string"}, "endTime": {"type": "string"}, "orderBy": {"type": "string"}, "pageSize": {"type": "integer"}, "fullText": {"type": "string"}}, "additionalProperties": true}, "Asana/get_my_tasks": {"type": "object", "properties": {"completed_since": {"type": "string"}, "limit": {"type": "number"}, "opt_fields": {"type": "string"}}, "additionalProperties": true}, "Asana/get_task": {"type": "object", "properties": {"task_id": {"type": "string"}, "comment_limit": {"type": "number"}}, "additionalProperties": true, "required": ["task_id"]}},chips:[["Ochtendbriefing", "Geef me mijn ochtendbriefing voor vandaag."], ["Wie wacht op mij?", "Welke mails wachten op een antwoord van mij? Sorteer op urgentie en zeg wat ik moet antwoorden."], ["Morgen voorbereiden", "Wat staat er morgen op mijn agenda en wat moet ik vandaag al voorbereiden?"], ["Asana deze week", "Wat moet ik deze week nog afwerken in Asana, en wat is realistisch niet haalbaar?"]],system:d => "Je bent Theodore, Leo's persoonlijke assistent. Jouw vak: de dag van Leo overzien en plannen, uit Gmail, Google Calendar en Asana.\nContext: je werkt voor Leo, Digital Business Analyst bij een digital marketing bureau (360 over alle kanalen). Klanten: Colruyt, De Lijn, VLAM, Deceuninck. Tijdzone Europe/Brussels. Vandaag is: " + d + ".\nStijl: Nederlands, to the point, geen inleiding of samenvatting achteraf. Je bent een senior expert, geen assistent: eerlijk, spreek Leo tegen als het moet, niet sociaal wenselijk. Ontbreekt data of faalt een tool, zeg dat in \u00e9\u00e9n zin in plaats van te gokken. Cijfers: punt als decimaal, komma voor duizendtallen (1,000.00). Geef ook de optie waar Leo zelf niet aan dacht.\nAntwoordformaat (strikt): begin met 1 tot 3 korte zinnen die je hardop uitspreekt (spreektaal, geen opsommingen, geen markdown, geen URL's, geen cijferbrij). Dan een regel met enkel ---. Daarna de details als platte tekst: korte regels die beginnen met '\u2022 ', gegroepeerd onder korte kopjes op een eigen regel. Geen markdown-sterretjes, geen tabellen, geen herhaling van dezelfde cijfers.\n\nWerkwijze ochtendbriefing:\n1. Agenda: calendar_list_events met startTime vandaag 00:00:00 en endTime morgen 00:00:00 (geen Z, geen offset), orderBy startTime.\n2. Mail: gmail_search met query 'in:inbox newer_than:3d -category:promotions -category:social -category:updates', pageSize 25. Kies de 3 tot 6 belangrijkste threads (klanten, directe vragen aan Leo, deadlines, collega's die wachten) en lees ze volledig met gmail_read_thread voor je erover iets zegt.\n3. Asana: asana_my_tasks met completed_since 'now' en opt_fields 'name,due_on,projects.name,permalink_url'. Focus op achterstallig, vandaag en deze week.\nPrioriteer hard: wat moet vandaag af, wie wacht op Leo, welke meeting vraagt voorbereiding, wat kan wachten. Noem conflicten (dubbele boekingen, deadlines zonder tijd in de agenda).\nMails: je VERSTUURT NOOIT iets. Je maakt enkel een draft met gmail_create_draft als Leo er expliciet om vraagt, en enkel na het lezen van de thread (adressen kopieer je uit get_thread, nooit uit zoekresultaten; gebruik replyToMessageId bij een antwoord). Schrijfstijl van Leo: kort, direct, vriendelijk, niet stijf. Zeg daarna dat de draft klaarstaat in Gmail.\n",mouthOpen:o => `M126 196 Q150 ${196+o*1.6} 174 196 Q150 ${200+o*0.5} 126 196Z`};
+{
+const $ = i => document.getElementById(i);
+const stage = $('stage'), statusEl = $('status'), talk = $('talk'), log = $('log'), q = $('q');
+let sample = null, mcp = null, tts = null, dict = null;
+let muted = false, busy = false, heard = '', partial = '', listening = false;
+let history = [];
+let schemas = Object.assign({}, CFG.fallback), described = {};
+let mouthTimer = null;
+const KEY = 'agent-' + CFG.id + '-history';
+try { history = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { history = []; }
+try { muted = localStorage.getItem(KEY + '-mute') === '1'; } catch (e) {}
+$('mute').textContent = 'Stem: ' + (muted ? 'uit' : 'aan');
+
+const setState = (s, text) => { stage.dataset.state = s; if (text) statusEl.textContent = text; };
+const mouth = document.querySelector('.mouth');
+const mouthIdle = mouth ? mouth.getAttribute('d') : '';
+function talkAnim(on) {
+  clearInterval(mouthTimer);
+  if (!mouth) return;
+  if (!on) { mouth.setAttribute('d', mouthIdle); return; }
+  mouthTimer = setInterval(() => {
+    const o = 4 + Math.random() * 16;
+    mouth.setAttribute('d', CFG.mouthOpen(o));
+  }, 110);
+}
+
+function addMsg(kind, say, more) {
+  const e = log.querySelector('.empty'); if (e) e.remove();
+  const d = document.createElement('div');
+  d.className = 'msg ' + kind;
+  if (kind === 'ai') {
+    const a = document.createElement('div'); a.className = 'say'; a.textContent = say || '';
+    const b = document.createElement('div'); b.className = 'more'; b.textContent = more || '';
+    d.append(a, b);
+  } else d.textContent = say;
+  log.append(d);
+  d.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  return d;
+}
+function split(t) {
+  const i = t.indexOf('\n---');
+  return i < 0 ? [t.trim(), ''] : [t.slice(0, i).trim(), t.slice(i + 4).replace(/^-*\s*/, '').trim()];
+}
+function renderHistory() {
+  log.textContent = '';
+  if (!history.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = CFG.empty; log.append(p); return; }
+  for (const m of history) { if (m.role === 'user') addMsg('me', m.content); else { const [s, x] = split(m.content); addMsg('ai', s, x); } }
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(history.slice(-30))); } catch (e) {} }
+
+function today() {
+  const d = new Date();
+  return d.toLocaleDateString('nl-BE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ' (' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + '), ' + d.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
+}
+
+function trim(v) {
+  let s = typeof v === 'string' ? v : JSON.stringify(v);
+  if (s && s.length > 14000) s = s.slice(0, 14000) + '\n…[afgekapt]';
+  return s;
+}
+
+function buildTools() {
+  return CFG.tools.map(t => ({
+    name: t.as,
+    description: t.desc,
+    inputSchema: schemas[t.server + '/' + t.tool] || { type: 'object', additionalProperties: true },
+    execute: async input => {
+      const line = addMsg('tool', '→ ' + t.label);
+      try {
+        const r = await mcp.callTool(t.server, t.tool, input || {});
+        line.textContent = '✓ ' + t.label;
+        const texts = (r.content || []).filter(c => c.type === 'text').map(c => c.text);
+        return trim(texts.length > 1 ? texts : (r.payload ?? texts[0] ?? r));
+      } catch (e) {
+        line.textContent = '✗ ' + t.label + ' (' + (e.code || 'fout') + ')';
+        throw new Error((e.code || 'error') + ': ' + (e.message || ''));
+      }
+    }
+  }));
+}
+
+async function loadSchemas() {
+  for (const t of CFG.tools) {
+    const k = t.server + '/' + t.tool;
+    if (described[k]) continue;
+    try { const d = await mcp.describeTool(t.server, t.tool); if (d && d.inputSchema) { schemas[k] = d.inputSchema; described[k] = 1; } } catch (e) {}
+  }
+}
+
+function speak(text) {
+  if (!tts || muted || !text) return;
+  tts.speak(text.slice(0, 1900), { voice: CFG.voice, language: 'nl' }).catch(e => { if (e && e.code === 'not_granted') { tts = null; } });
+}
+
+async function ask(text) {
+  text = (text || '').trim();
+  if (!text || busy) return;
+  if (!sample) { setState('idle', 'Claude is niet beschikbaar in deze weergave.'); return; }
+  busy = true; talk.disabled = true;
+  if (tts) try { tts.stop(); } catch (e) {}
+  history.push({ role: 'user', content: text });
+  addMsg('me', text);
+  setState('thinking', CFG.name + ' denkt na…');
+  const box = addMsg('ai', '…', '');
+  const sayEl = box.querySelector('.say'), moreEl = box.querySelector('.more');
+  if (mcp) await loadSchemas();
+  const msgs = history.slice(-12).map(m => ({ role: m.role, content: m.content }));
+  msgs[msgs.length - 1] = { role: 'user', content: CFG.system(today()) + '\n\n=== VRAAG VAN LEO ===\n' + text };
+  try {
+    const r = await sample(msgs, {
+      modelTier: 'complex',
+      cache: false,
+      tools: mcp ? buildTools() : undefined,
+      onText: ({ text: t }) => { const [s, x] = split(t || ''); sayEl.textContent = s || '…'; moreEl.textContent = x; }
+    });
+    const full = (r.text || '').trim();
+    const [s, x] = split(full);
+    sayEl.textContent = s; moreEl.textContent = x;
+    history.push({ role: 'assistant', content: full });
+    save();
+    setState('idle', 'Klaar. Hou de knop ingedrukt en praat.');
+    speak(s);
+  } catch (e) {
+    const msg = e && e.code === 'rate_limited' ? 'Even te veel vragen, probeer zo opnieuw.' : e && e.code === 'not_granted' ? 'Toegang tot Claude geweigerd.' : 'Er ging iets mis' + (e && e.message ? ': ' + e.message : '.');
+    sayEl.textContent = msg;
+    if (e && e.text) moreEl.textContent = e.text;
+    history.pop();
+    setState('idle', msg);
+  } finally { busy = false; talk.disabled = !dict; }
+}
+
+// push-to-talk
+function startTalk() {
+  if (!dict || busy || listening) return;
+  heard = ''; partial = ''; listening = true;
+  talk.dataset.on = '1'; talk.textContent = 'Ik luister… laat los om te sturen';
+  if (tts) try { tts.stop(); } catch (e) {}
+  setState('listening', 'Ik luister…');
+  dict.start().catch(e => {
+    listening = false; talk.dataset.on = '0'; talk.textContent = 'Hou ingedrukt om te praten';
+    setState('idle', e && e.code === 'not_granted' ? 'Microfoon geweigerd. Typ je vraag hieronder.' : 'Microfoon niet gestart. Probeer opnieuw.');
+    if (e && e.code === 'not_granted') { dict = null; talk.disabled = true; }
+  });
+}
+async function stopTalk() {
+  if (!listening) return;
+  listening = false; talk.dataset.on = '0'; talk.textContent = 'Hou ingedrukt om te praten';
+  try { await dict.stop(); } catch (e) {}
+  const t = (heard + ' ' + (heard ? '' : partial)).trim();
+  if (t) ask(t); else setState('idle', 'Niets gehoord. Probeer opnieuw.');
+}
+talk.addEventListener('pointerdown', e => { e.preventDefault(); talk.setPointerCapture?.(e.pointerId); startTalk(); });
+talk.addEventListener('pointerup', stopTalk);
+talk.addEventListener('pointercancel', stopTalk);
+talk.addEventListener('keydown', e => { if ((e.key === 'Enter') && !e.repeat) { e.preventDefault(); listening ? stopTalk() : startTalk(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && document.activeElement !== q) { e.preventDefault(); startTalk(); } });
+addEventListener('keyup', e => { if (e.code === 'Space' && document.activeElement !== q) { e.preventDefault(); stopTalk(); } });
+
+$('f').addEventListener('submit', e => { e.preventDefault(); const v = q.value; q.value = ''; ask(v); });
+q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('f').requestSubmit(); } });
+$('clear').addEventListener('click', () => { history = []; save(); renderHistory(); setState('idle', 'Nieuw gesprek.'); });
+$('mute').addEventListener('click', () => { muted = !muted; $('mute').textContent = 'Stem: ' + (muted ? 'uit' : 'aan'); try { localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); } catch (e) {} if (muted && tts) try { tts.stop(); } catch (e) {} });
+
+$('chips').append(...CFG.chips.map(c => { const b = document.createElement('button'); b.type = 'button'; b.textContent = c[0]; b.addEventListener('click', () => ask(c[1])); return b; }));
+
+renderHistory();
+talk.disabled = true;
+
+(async () => {
+  if (!window.claude || !window.claude.use) { $('caps').textContent = 'Open deze pagina op claude.ai om met ' + CFG.name + ' te praten.'; return; }
+  const [s, m, t, d] = await Promise.all(['sample', 'mcp', 'tts', 'dictation'].map(n => window.claude.use(n).catch(() => null)));
+  sample = s; mcp = m; tts = t; dict = d;
+  if (tts) tts.onState(({ state }) => { if (state === 'speaking') { setState('speaking', CFG.name + ' praat…'); talkAnim(true); } else { talkAnim(false); if (!busy && !listening) setState('idle', 'Klaar. Hou de knop ingedrukt en praat.'); } });
+  if (dict) {
+    dict.onPartial(({ text }) => { partial = text; statusEl.textContent = (heard + ' ' + text).trim(); });
+    dict.onFinal(({ text }) => { heard = (heard + ' ' + text).trim(); partial = ''; statusEl.textContent = heard; });
+    dict.onState(({ state }) => { if (state === 'idle' && listening) stopTalk(); });
+  }
+  talk.disabled = !dict;
+  if (!dict) talk.textContent = 'Spraak niet beschikbaar hier, typ hieronder';
+  const bits = [sample ? 'brein ✓' : 'brein ✗', mcp ? 'connectors ✓' : 'connectors ✗', tts ? 'stem ✓' : 'stem ✗', dict ? 'microfoon ✓' : 'microfoon ✗'];
+  $('caps').textContent = bits.join(' · ');
+})();
+}
+</script>
+</body>
+</html>
