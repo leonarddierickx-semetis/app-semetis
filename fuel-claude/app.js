@@ -3,8 +3,8 @@
 // data staat in de privé-opslag van die persoon (data/users/<id>), niet zichtbaar voor anderen.
 {
 // ---------- opslag ----------
-const DEFAULTS = { kcal: 2500, protein: 150, water: 2500, sessions: 4, tier: 'default', sports: ['Fitness', 'Lopen', 'Voetbal'] };
-let S = { settings: { ...DEFAULTS }, days: {}, weights: [], plan: null, recent: [] };
+const DEFAULTS = { kcal: 2500, protein: 150, water: 2500, sessions: 4, tier: 'default', ai: true, sports: ['Fitness', 'Lopen', 'Voetbal'] };
+let S = { settings: { ...DEFAULTS }, days: {}, weights: [], plan: null, recent: [], foods: [] };
 let DB = null, BASE = null, mode = 'none', ready = false;
 const saved = {}; // doc-id -> laatst bewaarde JSON
 const C = () => window.claude;
@@ -16,6 +16,7 @@ function applyDoc(id, v) {
     S.weights = Array.isArray(v.weights) ? [...v.weights] : [];
     S.plan = v.plan || null;
     S.recent = Array.isArray(v.recent) ? [...v.recent] : [];
+    S.foods = Array.isArray(v.foods) ? [...v.foods] : [];
   } else if (id.startsWith('d-')) {
     S.days[id.slice(2)] = { meals: [...(v.meals || [])], water: +v.water || 0, workouts: [...(v.workouts || [])] };
   }
@@ -45,7 +46,7 @@ async function load() {
   if (!S.plan) S.plan = defaultPlan();
 }
 function docsOf() {
-  const o = { meta: { settings: S.settings, weights: S.weights, plan: S.plan, recent: S.recent } };
+  const o = { meta: { settings: S.settings, weights: S.weights, plan: S.plan, recent: S.recent, foods: S.foods } };
   for (const [k, d] of Object.entries(S.days)) o['d-' + k] = d;
   return o;
 }
@@ -126,22 +127,63 @@ function trainStreak() {
 }
 
 // ---------- trainingsschema ----------
-function defaultPlan() {
-  const ex = (name, detail) => ({ name, detail });
-  return {
-    title: 'Kracht + loopbasis (4 dagen fitness, 2 keer lopen)',
-    note: 'Laat elke set 1 à 2 herhalingen over. Lukt de bovenkant van de range bij alle sets, dan volgende keer iets zwaarder.',
+const ex = (name, detail) => ({ name, detail });
+const PRESETS = [
+  {
+    title: '4× fitness + 2× lopen',
+    note: 'Laat elke set 1 à 2 herhalingen over. Haal je bij alle sets de bovenkant van de range, ga de volgende keer iets zwaarder.',
     days: [
       { dow: 1, type: 'gym', title: 'Upper A (kracht)', items: [ex('Bankdrukken', '4 × 5-7'), ex('Barbell row', '4 × 6-8'), ex('Militaire press', '3 × 6-8'), ex('Lat pulldown', '3 × 8-10'), ex('Biceps curl', '2 × 10-12'), ex('Triceps pushdown', '2 × 10-12')] },
-      { dow: 2, type: 'run', title: 'Rustig lopen', items: [ex('Easy run', '30-35 min, je kan nog praten'), ex('Strides', '4 × 20 s vlot, 60 s wandelen')] },
+      { dow: 2, type: 'run', title: 'Rustig lopen', items: [ex('Rustige duurloop', '30-35 min, je kan nog praten'), ex('Strides', '4 × 20 s vlot, 60 s wandelen')] },
       { dow: 3, type: 'gym', title: 'Lower A (kracht)', items: [ex('Squat', '4 × 5-7'), ex('Roemeense deadlift', '3 × 6-8'), ex('Bulgarian split squat', '3 × 8 per been'), ex('Leg curl', '3 × 10-12'), ex('Kuiten', '3 × 12-15'), ex('Plank', '3 × 45 s')] },
       { dow: 4, type: 'rest', title: 'Rust of wandelen', items: [ex('Wandelen', '30+ min of 8,000 stappen'), ex('Mobiliteit', '10 min heupen en schouders')] },
-      { dow: 5, type: 'gym', title: 'Upper B (volume)', items: [ex('Incline dumbbell press', '3 × 8-10'), ex('Pull-ups of assisted', '3 × max (6-10)'), ex('Seated cable row', '3 × 10-12'), ex('Lateral raise', '3 × 12-15'), ex('Face pull', '3 × 12-15'), ex('Dips', '2 × 8-12')] },
-      { dow: 6, type: 'gym', title: 'Lower B (volume)', items: [ex('Deadlift of trap bar', '3 × 4-6'), ex('Leg press', '3 × 10-12'), ex('Walking lunges', '3 × 10 per been'), ex('Hip thrust', '3 × 8-10'), ex('Hanging leg raise', '3 × 10-12')] },
-      { dow: 0, type: 'run', title: 'Intervallen', items: [ex('Opwarmen', '10 min rustig'), ex('Intervallen', '6 × 2 min vlot, 1.5 min dribbel'), ex('Uitlopen', '5-10 min rustig')] },
+      { dow: 5, type: 'gym', title: 'Upper B (volume)', items: [ex('Incline dumbbell press', '3 × 8-10'), ex('Pull-ups (of assisted)', '3 × 6-10'), ex('Seated cable row', '3 × 10-12'), ex('Lateral raise', '3 × 12-15'), ex('Face pull', '3 × 12-15'), ex('Dips', '2 × 8-12')] },
+      { dow: 6, type: 'gym', title: 'Lower B (volume)', items: [ex('Deadlift (of trap bar)', '3 × 4-6'), ex('Leg press', '3 × 10-12'), ex('Walking lunges', '3 × 10 per been'), ex('Hip thrust', '3 × 8-10'), ex('Hanging leg raise', '3 × 10-12')] },
+      { dow: 0, type: 'run', title: 'Intervallen', items: [ex('Opwarmen', '10 min rustig'), ex('Intervallen', '6 × 2 min vlot, 1.5 min dribbelen'), ex('Uitlopen', '5-10 min rustig')] },
     ],
-  };
-}
+  },
+  {
+    title: '3× full body + 2× lopen',
+    note: 'Ideaal bij een drukke week. Elke spiergroep krijgt 3 prikkels. Eerst zwaarder, dan pas meer sets.',
+    days: [
+      { dow: 1, type: 'gym', title: 'Full body A', items: [ex('Squat', '3 × 5-8'), ex('Bankdrukken', '3 × 5-8'), ex('Barbell row', '3 × 6-10'), ex('Roemeense deadlift', '2 × 8-10'), ex('Plank', '3 × 45 s')] },
+      { dow: 2, type: 'run', title: 'Rustig lopen', items: [ex('Rustige duurloop', '30-40 min, praattempo')] },
+      { dow: 3, type: 'gym', title: 'Full body B', items: [ex('Deadlift', '3 × 4-6'), ex('Militaire press', '3 × 6-8'), ex('Lat pulldown', '3 × 8-12'), ex('Bulgarian split squat', '2 × 8 per been'), ex('Face pull', '2 × 12-15')] },
+      { dow: 4, type: 'rest', title: 'Rust of wandelen', items: [ex('Wandelen', '30+ min'), ex('Mobiliteit', '10 min')] },
+      { dow: 5, type: 'gym', title: 'Full body C', items: [ex('Leg press', '3 × 10-12'), ex('Incline dumbbell press', '3 × 8-12'), ex('Seated cable row', '3 × 10-12'), ex('Hip thrust', '3 × 8-12'), ex('Hanging leg raise', '2 × 10-12')] },
+      { dow: 6, type: 'run', title: 'Tempoloop', items: [ex('Opwarmen', '10 min rustig'), ex('Tempo', '15-20 min comfortabel stevig'), ex('Uitlopen', '5-10 min rustig')] },
+      { dow: 0, type: 'rest', title: 'Rust', items: [ex('Herstel', 'Vrij, of rustig wandelen')] },
+    ],
+  },
+  {
+    title: '5× fitness + 1× lopen',
+    note: 'Push/pull/legs en daarna upper/lower. Veel volume: slaap en eiwit zijn hier de beperkende factor.',
+    days: [
+      { dow: 1, type: 'gym', title: 'Push', items: [ex('Bankdrukken', '4 × 5-8'), ex('Incline dumbbell press', '3 × 8-12'), ex('Militaire press', '3 × 6-10'), ex('Lateral raise', '3 × 12-15'), ex('Triceps pushdown', '3 × 10-12')] },
+      { dow: 2, type: 'gym', title: 'Pull', items: [ex('Barbell row', '4 × 6-8'), ex('Pull-ups (of assisted)', '3 × 6-10'), ex('Seated cable row', '3 × 10-12'), ex('Face pull', '3 × 12-15'), ex('Biceps curl', '3 × 10-12')] },
+      { dow: 3, type: 'gym', title: 'Legs', items: [ex('Squat', '4 × 5-8'), ex('Roemeense deadlift', '3 × 6-10'), ex('Leg press', '3 × 10-12'), ex('Leg curl', '3 × 10-12'), ex('Kuiten', '3 × 12-15')] },
+      { dow: 4, type: 'run', title: 'Rustig lopen', items: [ex('Rustige duurloop', '30 min, praattempo')] },
+      { dow: 5, type: 'gym', title: 'Upper', items: [ex('Incline bankdrukken', '3 × 6-10'), ex('Lat pulldown', '3 × 8-12'), ex('Dumbbell shoulder press', '3 × 8-12'), ex('Cable row', '3 × 10-12'), ex('Dips', '2 × 8-12')] },
+      { dow: 6, type: 'gym', title: 'Lower', items: [ex('Deadlift', '3 × 3-5'), ex('Bulgarian split squat', '3 × 8 per been'), ex('Hip thrust', '3 × 8-12'), ex('Leg extension', '2 × 12-15'), ex('Plank', '3 × 45 s')] },
+      { dow: 0, type: 'rest', title: 'Rust', items: [ex('Herstel', 'Vrij, of rustig wandelen')] },
+    ],
+  },
+  {
+    title: 'Loopfocus: 3× lopen + 2× kracht',
+    note: '80% van je kilometers rustig, 20% snel. Bouw de lange duurloop met maximaal 10% per week op.',
+    days: [
+      { dow: 1, type: 'gym', title: 'Kracht A', items: [ex('Squat', '3 × 5-8'), ex('Roemeense deadlift', '3 × 8'), ex('Bankdrukken', '3 × 6-10'), ex('Barbell row', '3 × 8-10'), ex('Kuiten', '3 × 15')] },
+      { dow: 2, type: 'run', title: 'Intervallen', items: [ex('Opwarmen', '10 min rustig'), ex('Intervallen', '5 × 3 min snel, 2 min dribbelen'), ex('Uitlopen', '10 min rustig')] },
+      { dow: 3, type: 'rest', title: 'Rust of wandelen', items: [ex('Wandelen', '30+ min'), ex('Mobiliteit', '10 min heupen en kuiten')] },
+      { dow: 4, type: 'gym', title: 'Kracht B', items: [ex('Deadlift', '3 × 5'), ex('Bulgarian split squat', '3 × 8 per been'), ex('Pull-ups (of assisted)', '3 × 6-10'), ex('Militaire press', '3 × 8'), ex('Plank', '3 × 45 s')] },
+      { dow: 5, type: 'run', title: 'Rustig lopen', items: [ex('Rustige duurloop', '30 min, praattempo')] },
+      { dow: 6, type: 'run', title: 'Lange duurloop', items: [ex('Duurloop', '50-70 min, praattempo')] },
+      { dow: 0, type: 'rest', title: 'Rust', items: [ex('Herstel', 'Vrij')] },
+    ],
+  },
+];
+const clone = o => JSON.parse(JSON.stringify(o));
+function defaultPlan() { return clone(PRESETS[0]); }
 function cleanPlan(o) {
   const days = (Array.isArray(o?.days) ? o.days : []).map(d => ({
     dow: Math.min(6, Math.max(0, Math.round(+d.dow || 0))),
@@ -170,12 +212,207 @@ async function thumbOf(file, ts = 64) {
     return t.toDataURL('image/jpeg', 0.55);
   } catch { return null; }
 }
-async function analyzePhoto(file) {
-  const [out, thumb] = await Promise.all([ask(FOOD_SYSTEM + '\n\nDe foto toont een maaltijd. Schat de voedingswaarden.', { images: [file] }), thumbOf(file)]);
+async function analyzePhoto(file, hint) {
+  const [out, thumb] = await Promise.all([ask(FOOD_SYSTEM + '\n\nDe foto toont een maaltijd. Schat de voedingswaarden.' + (hint ? ' Extra uitleg: ' + hint : ''), { images: [file] }), thumbOf(file)]);
   return { ...cleanFood(out), thumb };
 }
 async function analyzeText(text) {
   return cleanFood(await ask(FOOD_SYSTEM + '\n\nSchat de voedingswaarden van: ' + text));
+}
+
+// ---------- voedingsdatabank (lokaal, kost niets) ----------
+const norm = x => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const allFoods = () => [...S.foods.map(f => ({ ...f, own: true })), ...(window.FOODS || [])];
+const findFood = n => (window.FOODS || []).find(f => f.n === n);
+function searchFoods(q) {
+  const t = norm(q).split(/\s+/).filter(Boolean);
+  if (!t.length) return S.foods.map(f => ({ ...f, own: true }));
+  return allFoods().map(f => {
+    const hay = norm(f.n + ' ' + (f.z || ''));
+    if (!t.every(w => hay.includes(w))) return null;
+    const nn = norm(f.n);
+    return [(f.own ? 0 : 10) + (nn.startsWith(t[0]) ? 0 : nn.includes(t[0]) ? 3 : 6), f];
+  }).filter(Boolean).sort((a, b) => a[0] - b[0] || a[1].n.localeCompare(b[1].n)).slice(0, 40).map(x => x[1]);
+}
+const portions = f => String(f.s || '').split('|').filter(Boolean).map(x => { const i = x.lastIndexOf(':'); return { l: x.slice(0, i), g: +x.slice(i + 1) }; }).filter(p => p.l && p.g > 0);
+const unit = f => (f.u === 'ml' ? 'ml' : 'g');
+const macro = (f, g) => ({ kcal: f.k * g / 100, protein: f.p * g / 100, carbs: f.c * g / 100, fat: f.f * g / 100 });
+const r1 = x => Math.round((+x || 0) * 10) / 10;
+const tot4 = m => `<div><b>${n0(m.kcal)}</b><small>kcal</small></div><div><b>${n0(m.protein)}</b><small>g eiwit</small></div><div><b>${n0(m.carbs)}</b><small>g KH</small></div><div><b>${n0(m.fat)}</b><small>g vet</small></div>`;
+const sumOf = list => list.reduce((a, x) => ({ kcal: a.kcal + x.kcal, protein: a.protein + x.protein, carbs: a.carbs + x.carbs, fat: a.fat + x.fat }), { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+const nowTime = () => new Date().toTimeString().slice(0, 5);
+
+// mandje: meerdere producten samen bewaren als één maaltijd
+let lastQ = '';
+function openFoodSheet(basket = []) {
+  sheet(`<h2>Eten toevoegen</h2>
+    <div id="bk" class="bk"></div>
+    <input id="fq" class="search" type="search" placeholder="Zoek: kip, skyr, pistolet, pils…" autocomplete="off" value="${esc(lastQ)}">
+    <div id="fr" class="results"></div>
+    <div class="row2"><button class="btn ghost" id="fQuick">Snel kcal</button><button class="btn ghost" id="fOwn">+ Eigen product</button></div>`);
+  const drawBasket = () => {
+    const el = $('#bk');
+    if (!basket.length) { el.innerHTML = ''; return; }
+    const t = sumOf(basket);
+    const name = basket.map(b => b.name).join(', ');
+    el.innerHTML = `<ul class="items">${basket.map((b, i) => `<li><span>${esc(b.name)} <small>${r1(b.g)} ${b.u}</small></span><b>${n0(b.kcal)}</b><button class="x" data-bdel="${i}" aria-label="Verwijderen">✕</button></li>`).join('')}</ul>
+      <div class="rvtot">${tot4(t)}</div>
+      <input id="bName" class="title" value="${esc(name.length > 48 ? name.slice(0, 46) + '…' : name)}" aria-label="Naam van de maaltijd">
+      <button class="btn acc" id="bSave">Bewaar maaltijd</button>`;
+    el.querySelectorAll('[data-bdel]').forEach(b => b.onclick = () => { basket.splice(+b.dataset.bdel, 1); drawBasket(); });
+    $('#bSave').onclick = () => {
+      const t2 = sumOf(basket);
+      addMeal({ name: $('#bName').value.trim() || name, ...t2, items: basket.map(b => ({ n: b.name, g: r1(b.g), u: b.u })), thumb: null, time: nowTime() });
+      lastQ = ''; closeSheet();
+    };
+  };
+  const drawResults = () => {
+    const q = $('#fq').value; lastQ = q;
+    const r = searchFoods(q);
+    $('#fr').innerHTML = r.length
+      ? r.map((f, i) => `<button class="fi" data-fi="${i}"><span>${esc(f.n)}${f.own ? ' <em>eigen</em>' : ''}</span><small>${n0(f.k)} kcal · ${r1(f.p)} g eiwit per 100 ${unit(f)}</small></button>`).join('')
+      : `<p class="empty">${q.trim() ? 'Niets gevonden. Voeg het toe als eigen product (waarden van het etiket) of via Snel kcal.' : `Zoek in ${allFoods().length} producten. Je eigen producten verschijnen hier.`}</p>`;
+    $('#fr').querySelectorAll('[data-fi]').forEach(b => b.onclick = () => openPortion(r[+b.dataset.fi], basket));
+  };
+  $('#fq').oninput = drawResults;
+  $('#fQuick').onclick = () => openQuick(basket);
+  $('#fOwn').onclick = () => openOwn(basket);
+  drawBasket(); drawResults();
+}
+function openPortion(f, basket) {
+  const ps = portions(f), u = unit(f);
+  let base = ps[0]?.g || 100, cnt = 1;
+  sheet(`<h2>${esc(f.n)}</h2>
+    <p class="hint">Per 100 ${u}: ${n0(f.k)} kcal · ${r1(f.p)} g eiwit · ${r1(f.c)} g KH · ${r1(f.f)} g vet</p>
+    <div class="seg wrap">${[...ps, { l: '100 ' + u, g: 100 }].map(p => `<button data-g="${p.g}">${esc(p.l)}${p.l === '100 ' + u ? '' : ` <small>${p.g} ${u}</small>`}</button>`).join('')}</div>
+    <div class="qty"><button class="btn" id="cMin" aria-label="Minder">−</button><div><b id="cN">1</b><small>× portie</small></div><button class="btn" id="cPlus" aria-label="Meer">+</button></div>
+    <label class="form qrow">Totaal<input id="pg" type="number" inputmode="decimal" min="0" step="any"><span>${u}</span></label>
+    <div class="rvtot" id="pm"></div>
+    <div class="row2"><button class="btn ghost" id="pBack">Terug</button><button class="btn acc" id="pAdd">Toevoegen</button></div>`);
+  const g = () => Math.max(0, +$('#pg').value || 0);
+  const upd = (fromInput) => {
+    if (!fromInput) $('#pg').value = r1(base * cnt);
+    $('#cN').textContent = r1(fromInput ? g() / base : cnt);
+    $('#pm').innerHTML = tot4(macro(f, g()));
+    document.querySelectorAll('[data-g]').forEach(b => b.classList.toggle('on', +b.dataset.g === base));
+  };
+  document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { base = +b.dataset.g; cnt = 1; upd(); });
+  $('#cMin').onclick = () => { cnt = Math.max(0.5, r1(g() / base) - 0.5); upd(); };
+  $('#cPlus').onclick = () => { cnt = r1(g() / base) + 0.5; upd(); };
+  $('#pg').oninput = () => upd(true);
+  $('#pBack').onclick = () => openFoodSheet(basket);
+  $('#pAdd').onclick = () => { if (!g()) { toast('Geef een hoeveelheid in.'); return; } basket.push({ name: f.n, g: g(), u, ...macro(f, g()) }); lastQ = ''; openFoodSheet(basket); };
+  upd();
+}
+function openQuick(basket) {
+  sheet(`<h2>Snel kcal</h2>
+    <div class="form col">
+      <label>Wat<input id="qN" placeholder="bv. Restaurant: pasta"></label>
+      <div class="grid2"><label>Kcal<input id="qK" type="number" inputmode="decimal"></label><label>Eiwit (g)<input id="qP" type="number" inputmode="decimal" placeholder="optioneel"></label>
+      <label>KH (g)<input id="qC" type="number" inputmode="decimal" placeholder="optioneel"></label><label>Vet (g)<input id="qF" type="number" inputmode="decimal" placeholder="optioneel"></label></div>
+    </div>
+    <div class="row2"><button class="btn ghost" id="qBack">Terug</button><button class="btn acc" id="qAdd">Toevoegen</button></div>`);
+  $('#qBack').onclick = () => openFoodSheet(basket);
+  $('#qAdd').onclick = () => {
+    const k = num($('#qK').value); if (!k) { toast('Vul minstens de kcal in.'); return; }
+    basket.push({ name: $('#qN').value.trim() || 'Snel kcal', g: 1, u: 'portie', kcal: k, protein: num($('#qP').value), carbs: num($('#qC').value), fat: num($('#qF').value) });
+    openFoodSheet(basket);
+  };
+}
+function openOwn(basket) {
+  sheet(`<h2>Eigen product</h2>
+    <p class="hint">Neem de waarden per 100 g over van het etiket. Daarna vind je het altijd terug bij zoeken.</p>
+    <div class="form col">
+      <label>Naam<input id="oN" placeholder="bv. Proteïnebrood Delhaize"></label>
+      <div class="grid2"><label>Kcal /100<input id="oK" type="number" inputmode="decimal"></label><label>Eiwit /100<input id="oP" type="number" inputmode="decimal"></label>
+      <label>KH /100<input id="oC" type="number" inputmode="decimal"></label><label>Vet /100<input id="oF" type="number" inputmode="decimal"></label>
+      <label>Eenheid<select id="oU"><option value="g">gram</option><option value="ml">ml</option></select></label><label>Portie (optioneel)<input id="oS" type="number" inputmode="decimal" placeholder="bv. 40"></label></div>
+    </div>
+    <div class="row2"><button class="btn ghost" id="oBack">Terug</button><button class="btn acc" id="oAdd">Bewaar product</button></div>`);
+  $('#oBack').onclick = () => openFoodSheet(basket);
+  $('#oAdd').onclick = () => {
+    const n = $('#oN').value.trim(), k = num($('#oK').value);
+    if (!n || !k) { toast('Vul minstens naam en kcal in.'); return; }
+    const f = { n, k, p: num($('#oP').value), c: num($('#oC').value), f: num($('#oF').value), u: $('#oU').value, s: num($('#oS').value) ? 'portie:' + num($('#oS').value) : '' };
+    S.foods = [f, ...S.foods.filter(x => norm(x.n) !== norm(n))]; save();
+    openPortion({ ...f, own: true }, basket);
+  };
+}
+
+// ---------- coach (lokaal) ----------
+const IDEAS = [
+  ['Skyr met blauwe bessen', [['Skyr natuur', 150], ['Blauwe bessen', 75]]],
+  ['Platte kaas met banaan', [['Magere platte kaas', 250], ['Banaan', 120]]],
+  ['Eiwitshake met melk', [['Whey proteïne (poeder)', 30], ['Melk halfvol', 250]]],
+  ['Eiwitpudding', [['Eiwitpudding', 200]]],
+  ['Griekse yoghurt 0% met granola', [['Griekse yoghurt 0%', 200], ['Granola', 30]]],
+  ['Cottage cheese op 2 rijstwafels', [['Cottage cheese', 100], ['Rijstwafel', 16]]],
+  ['Tonijn met yoghurt en tomaat', [['Tonijn in water (uitgelekt)', 120], ['Griekse yoghurt 0%', 50], ['Tomaat', 120]]],
+  ['3 eieren met 2 sneetjes volkoren', [['Ei', 165], ['Volkorenbrood', 70]]],
+  ['3 boterhammen met kipfilet', [['Volkorenbrood', 105], ['Kipfilet (beleg)', 45], ['Halvarine', 10]]],
+  ['Kip, rijst en broccoli', [['Kipfilet (rauw gewicht)', 150], ['Rijst wit (gekookt)', 200], ['Broccoli', 150]]],
+  ['Zalm, aardappelen en groenten', [['Zalm (rauw)', 125], ['Aardappelen (gekookt)', 200], ['Gemengde groenten', 200]]],
+  ['Pasta met mager gehakt', [['Pasta (gekookt)', 200], ['Rundergehakt mager (rauw)', 125], ['Pastasaus (tomaat)', 125]]],
+  ['Garnalen met couscous en paprika', [['Garnalen (gekookt)', 150], ['Couscous (gekookt)', 200], ['Paprika', 150]]],
+  ['Proteïnereep', [['Proteïnereep (gemiddeld)', 60]]],
+  ['Hummus met wortels', [['Hummus', 60], ['Wortel', 160]]],
+  ['Handvol amandelen', [['Amandelen', 25]]],
+].map(([name, parts]) => {
+  const items = parts.map(([n, g]) => { const f = findFood(n); return f ? { name: f.n, g, u: unit(f), ...macro(f, g) } : null; });
+  return items.every(Boolean) ? { name, items, ...sumOf(items) } : null;
+}).filter(Boolean);
+function coachLocal() {
+  const t = totals(viewDay), g = S.settings, kLeft = g.kcal - t.kcal, pLeft = g.protein - t.protein;
+  const late = viewDay === today() && new Date().getHours() >= 20;
+  const cap = Math.min(Math.max(kLeft, 0) + 50, late ? 450 : 900);
+  let pool = IDEAS.filter(x => x.kcal <= cap);
+  if (!pool.length) pool = [...IDEAS].sort((a, b) => a.kcal - b.kcal).slice(0, 3);
+  const target = Math.min(Math.max(kLeft, 150), late ? 400 : 700);
+  pool.sort(pLeft > 10 ? (a, b) => b.protein / b.kcal - a.protein / a.kcal : (a, b) => Math.abs(a.kcal - target) - Math.abs(b.kcal - target));
+  const picks = pool.slice(0, 3);
+  let advice;
+  if (kLeft <= 0) advice = `Je zit ${n0(-kLeft)} kcal boven je doel.` + (pLeft > 0 ? ` Eiwit mist nog ${n0(pLeft)} g: kies iets mager en eiwitrijk.` : ' Eiwit zit goed. Morgen gewoon verder, niet compenseren.');
+  else if (pLeft <= 0) advice = `Nog ${n0(kLeft)} kcal over en je eiwitdoel is gehaald. Vul aan met wat je wil.`;
+  else advice = `Nog ${n0(kLeft)} kcal en ${n0(pLeft)} g eiwit.` + (pLeft * 100 / kLeft > 7 ? ' Veel eiwit voor weinig kcal: ga voor mager zuivel, kip, vis of een shake.' : ' Dat past makkelijk in een normale maaltijd.');
+  sheet(`<h2>💡 Rest van de dag</h2><p>${esc(advice)}</p>
+    <div class="ideas">${picks.map((x, i) => `<button class="fi" data-idea="${i}"><span>${esc(x.name)}</span><small>${n0(x.kcal)} kcal · ${n0(x.protein)} g eiwit</small></button>`).join('')}</div>
+    <small class="hint">Tik op een idee om het (aanpasbaar) toe te voegen.</small>
+    <div class="row2">${S.settings.ai ? '<button class="btn ghost" id="cAi">✨ Vraag Claude</button>' : ''}<button class="btn" id="cOk">Sluiten</button></div>`);
+  document.querySelectorAll('[data-idea]').forEach(b => b.onclick = () => { const x = picks[+b.dataset.idea]; openFoodSheet(x.items.map(it => ({ ...it }))); });
+  $('#cOk').onclick = closeSheet;
+  if ($('#cAi')) $('#cAi').onclick = coachAi;
+}
+
+async function openAiSheet() {
+  sheet(`<h2>✨ Laat Claude schatten</h2>
+    <p>Geen extra kosten, wel binnen je Claude-gebruikslimiet. Voor gewone producten is zoeken sneller en exacter.</p>
+    <textarea id="aiT" rows="3" placeholder="Beschrijf wat je at, of geef extra uitleg bij je foto (bv. gebakken in olie)"></textarea>
+    <label class="btn acc">📸 Foto van je bord<input id="aiPhoto" type="file" accept="image/*" hidden></label>
+    <button class="btn" id="aiGo">Bereken uit tekst</button>`);
+  $('#aiPhoto').onchange = async e => {
+    const f = e.target.files[0], hint = $('#aiT').value.trim(); e.target.value = ''; if (!f) return;
+    loading('Claude bekijkt je bord…');
+    try { reviewMeal(await analyzePhoto(f, hint)); } catch (err) { sheet(`<h2>Mislukt</h2><p>${esc(err.message)}</p>`); }
+  };
+  $('#aiGo').onclick = async () => {
+    const t = $('#aiT').value.trim(); if (!t) { toast('Beschrijf eerst wat je at.'); return; }
+    loading('Even rekenen…');
+    try { reviewMeal(await analyzeText(t)); } catch (err) { sheet(`<h2>Mislukt</h2><p>${esc(err.message)}</p>`); }
+  };
+}
+async function coachAi() {
+  const t = totals(viewDay), g = S.settings;
+  loading('Even nadenken…');
+  try {
+    const raw = await ask(`Je bent een nuchtere sportvoedingscoach. Nederlands, kort, geen moraal. Concrete, makkelijk te halen opties (supermarkt, snel klaar, Belgisch). Waarden realistisch.
+
+Het is ${new Date().toTimeString().slice(0, 5)}. Gegeten vandaag: ${t.kcal.toFixed(0)} kcal, ${t.protein.toFixed(0)} g eiwit. Doel: ${g.kcal} kcal, ${g.protein} g eiwit. Maaltijden: ${day(viewDay).meals.map(m => m.name).join(', ') || 'nog niets'}. Training vandaag: ${day(viewDay).workouts.map(w => w.type).join(', ') || 'geen'}. Geef in één of twee zinnen advies voor de rest van de dag en 3 opties die passen in wat er nog over is.
+
+Antwoord met alleen JSON: {"advies": string, "opties": [{"naam": string, "kcal": number, "eiwit": number}]}`, { cache: false });
+    const out = { advies: String(raw?.advies || ''), opties: (Array.isArray(raw?.opties) ? raw.opties : []).map(o => ({ naam: String(o.naam || ''), kcal: num(o.kcal), eiwit: num(o.eiwit) })) };
+    sheet(`<h2>💡 Rest van de dag</h2><p>${esc(out.advies)}</p><ul class="items">${out.opties.map(o => `<li><span>${esc(o.naam)}</span><b>${n0(o.kcal)} · ${n0(o.eiwit)} g</b></li>`).join('')}</ul><button class="btn" id="cOk">Oké</button>`);
+    $('#cOk').onclick = closeSheet;
+  } catch (err) { sheet(`<h2>Mislukt</h2><p>${esc(err.message)}</p>`); }
 }
 
 // ---------- UI ----------
@@ -227,14 +464,14 @@ function viewToday() {
     </div>
   </section>
   <section class="add">
-    <label class="big cam">📸 Foto van je eten<input id="photo" type="file" accept="image/*" hidden></label>
-    <div class="row2"><button id="typeFood" class="btn">✍️ Typ wat je at</button><button id="coach" class="btn">💡 Wat eet ik nog?</button></div>
+    <button id="addFood" class="big">🍽️ Eten toevoegen</button>
+    <div class="row2"><button id="coach" class="btn">💡 Wat eet ik nog?</button>${g.ai ? '<button id="aiFood" class="btn">✨ Claude schatten</button>' : ''}</div>
   </section>
   ${S.recent.length ? `<section><h2>Snel opnieuw</h2><div class="chips">${S.recent.slice(0, 10).map((m, i) => `<button data-recent="${i}">${esc(m.name)} <small>${n0(m.kcal)}</small></button>`).join('')}</div></section>` : ''}
   <section><h2>Maaltijden <small>${d.meals.length}</small></h2>
-    ${d.meals.length ? d.meals.map((m, i) => `<div class="meal">${m.thumb ? `<img src="${m.thumb}" alt="">` : '<span class="ph">🍽️</span>'}
+    ${d.meals.length ? d.meals.map((m, i) => `<div class="meal" data-edit="${i}" role="button" tabindex="0">${m.thumb ? `<img src="${m.thumb}" alt="">` : '<span class="ph">🍽️</span>'}
       <div><b>${esc(m.name)}</b><small>${m.time} · ${n0(m.protein)} g eiwit · ${n0(m.carbs)} KH · ${n0(m.fat)} vet</small></div>
-      <span class="kc">${n0(m.kcal)}</span><button class="x" data-del="${i}" aria-label="Verwijderen">✕</button></div>`).join('') : '<p class="empty">Nog niets gelogd. Neem een foto van je volgende maaltijd.</p>'}
+      <span class="kc">${n0(m.kcal)}</span><button class="x" data-del="${i}" aria-label="Verwijderen">✕</button></div>`).join('') : '<p class="empty">Nog niets gelogd. Tik op Eten toevoegen.</p>'}
   </section>
   <section class="card water"><div><h2>Water</h2><b>${(d.water / 1000).toFixed(2)} / ${(g.water / 1000).toFixed(1)} L</b></div>
     <div class="glasses">${Array.from({ length: Math.ceil(g.water / 250) }, (_, i) => `<i class="${i < d.water / 250 ? 'f' : ''}"></i>`).join('')}</div>
@@ -285,7 +522,11 @@ function viewPlan() {
      ${d.type !== 'rest' && dw === dowToday && !done ? `<button class="btn acc" data-plandone="${dw}">✓ Gedaan</button>` : ''}
     </details>`; }).join('')}
   <p class="note">${esc(P.note)}</p>
-  <section class="card"><h2>Nieuw schema laten maken</h2>
+  <section class="card form col"><h2>Ander schema</h2>
+    <label>Kies<select id="pPreset">${PRESETS.map((p, i) => `<option value="${i}" ${p.title === P.title ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}</select></label>
+    <button id="pUse" class="btn acc">Gebruik dit schema</button>
+  </section>
+  ${S.settings.ai ? `<section class="card"><h2>✨ Schema op maat (Claude)</h2>
     <div class="form col">
       <label>Doel<select id="pGoal"><option>Spiermassa opbouwen</option><option>Vet verliezen, kracht behouden</option><option>Algemeen fit en sterker</option><option>Sneller lopen (5 of 10 km)</option></select></label>
       <label>Dagen fitness per week<input id="pGym" type="number" min="0" max="6" value="4"></label>
@@ -293,9 +534,8 @@ function viewPlan() {
       <label>Andere sport (vaste dagen)<input id="pOther" placeholder="bv. voetbal op woensdag en zaterdag"></label>
       <label>Niveau<select id="pLvl"><option>Gevorderd (1+ jaar regelmatig)</option><option>Beginner</option><option>Ervaren (3+ jaar)</option></select></label>
       <label>Extra (blessures, materiaal, tijd)<input id="pExtra" placeholder="bv. max 60 min, knie gevoelig"></label>
-      <button id="pGen" class="btn acc">Maak mijn schema</button>
-      <button id="pReset" class="btn ghost">Terug naar standaardschema</button>
-    </div></section>`;
+      <button id="pGen" class="btn">Maak mijn schema</button>
+    </div></section>` : ''}`;
 }
 
 function viewProgress() {
@@ -313,7 +553,8 @@ function viewProgress() {
     <tr><td>Eiwit</td><td>${n0(avg('protein'))} g</td><td>${n0(g.protein)} g</td></tr>
     <tr><td>Eiwitdoel gehaald</td><td>${hitP} / ${logged.length} dagen</td><td></td></tr>
     <tr><td>Trainingen</td><td>${last7.filter(k => S.days[k]?.workouts.length).length}</td><td>${g.sessions}</td></tr></table>
-   <div class="kbars">${last7.map(k => { const t = totals(k); return `<div><i style="height:${Math.min(100, (t.kcal / (g.kcal * 1.3)) * 100)}%" class="${t.kcal > g.kcal * 1.1 ? 'over' : ''}"></i><small>${DOW[new Date(k + 'T12:00').getDay()]}</small></div>`; }).join('')}<span class="goal" style="bottom:${(1 / 1.3) * 100}%"></span></div>
+   <div class="kbars">${last7.map(k => { const t = totals(k); return `<div><div class="kb"><i style="height:${Math.min(100, (t.kcal / (g.kcal * 1.3)) * 100)}%" class="${t.kcal > g.kcal * 1.1 ? 'over' : ''}"></i><b style="bottom:${(100 / 1.3).toFixed(1)}%"></b></div><small>${DOW[new Date(k + 'T12:00').getDay()]}</small></div>`; }).join('')}</div>
+   <p class="hint">Stippellijn = je kcal-doel. Rood = meer dan 10% erboven.</p>
   </section>
   <section class="card"><h2>Kalender <small>🔥 gelogd · 💪 getraind</small></h2>
     <div class="cal">${['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map(x => `<small>${x}</small>`).join('')}${cal.map(k => { const d = S.days[k]; return `<div class="${k === today() ? 'now' : ''} ${k > today() ? 'fut' : ''} ${d?.meals.length ? 'm' : ''} ${d?.workouts.length ? 'w' : ''}">${k.slice(8)}</div>`; }).join('')}</div>
@@ -321,7 +562,7 @@ function viewProgress() {
   <section class="card"><h2>Gewicht</h2>
     ${ws.length > 1 ? sparkline(ws) : '<p class="empty">Weeg je 1 à 2 keer per week, altijd \'s ochtends nuchter. De trend telt, niet de dag.</p>'}
     <div class="form"><input id="kg" type="number" inputmode="decimal" step="0.1" placeholder="kg"><button id="kgAdd" class="btn acc">Bewaar</button></div>
-    ${ws.length ? `<p class="hint">Laatste: ${ws[ws.length - 1].kg} kg (${ws[ws.length - 1].date.slice(8)}/${ws[ws.length - 1].date.slice(5, 7)})</p>` : ''}
+    ${ws.length ? `<ul class="wl">${ws.slice(-5).reverse().map(w => `<li>${w.date.slice(8)}/${w.date.slice(5, 7)} · <b>${w.kg} kg</b><button class="x" data-kdel="${w.date}" aria-label="Verwijderen">✕</button></li>`).join('')}</ul>` : ''}
   </section>`;
 }
 function sparkline(ws) {
@@ -358,8 +599,12 @@ function viewSettings() {
   </section>
   <section class="card form col">
     <h2>Claude</h2>
+    <label class="tg"><input type="checkbox" id="sAi" ${g.ai ? 'checked' : ''}><span>Claude-functies tonen (foto of tekst schatten, schema op maat)</span></label>
     <label>Nauwkeurigheid<select id="sTier"><option value="default" ${g.tier !== 'complex' ? 'selected' : ''}>Standaard (snel, spaart je limiet)</option><option value="complex" ${g.tier === 'complex' ? 'selected' : ''}>Nauwkeurigst (trager, verbruikt meer)</option></select></label>
-    <small>Foto's en advies lopen via je eigen Claude-abonnement: geen API-kosten, wel binnen je gewone gebruikslimiet.</small>
+    <small>Alles behalve de ✨-functies werkt zonder Claude. De ✨-functies lopen via je eigen Claude-abonnement: geen extra kosten, wel binnen je gewone gebruikslimiet.</small>
+  </section>
+  <section class="card"><h2>Eigen producten <small>${S.foods.length}</small></h2>
+    ${S.foods.length ? `<ul class="wl">${S.foods.map((f, i) => `<li>${esc(f.n)} · ${n0(f.k)} kcal/100 ${unit(f)}<button class="x" data-fdel="${i}" aria-label="Verwijderen">✕</button></li>`).join('')}</ul>` : '<p class="empty">Voeg producten toe via Eten toevoegen → Eigen product.</p>'}
   </section>
   <section class="card form col">
     <h2>Back-up</h2>
@@ -400,6 +645,29 @@ function reviewMeal(res) {
   };
   draw();
 }
+function editMeal(k, i) {
+  const m = day(k).meals[i]; if (!m) return;
+  const base = { kcal: m.kcal, protein: m.protein, carbs: m.carbs, fat: m.fat };
+  sheet(`<h2>Maaltijd aanpassen</h2>
+    <input id="eN" class="title" value="${esc(m.name)}" aria-label="Naam">
+    ${m.items?.length ? `<p class="hint">${esc(m.items.map(x => `${x.n} ${x.u === 'portie' ? '' : x.g + ' ' + x.u}`.trim()).join(', '))}</p>` : ''}
+    <div class="seg">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(x => `<button data-em="${x}" class="${x === 1 ? 'on' : ''}">${x}×</button>`).join('')}</div>
+    <div class="form col"><div class="grid2">
+      <label>Kcal<input id="eK" type="number" inputmode="decimal" value="${r1(m.kcal)}"></label><label>Eiwit (g)<input id="eP" type="number" inputmode="decimal" value="${r1(m.protein)}"></label>
+      <label>KH (g)<input id="eC" type="number" inputmode="decimal" value="${r1(m.carbs)}"></label><label>Vet (g)<input id="eF" type="number" inputmode="decimal" value="${r1(m.fat)}"></label>
+      <label>Tijd<input id="eT" type="time" value="${esc(m.time || '')}"></label></div></div>
+    <div class="row2"><button class="btn ghost" id="eDel">Verwijder</button><button class="btn acc" id="eSave">Bewaar</button></div>`);
+  document.querySelectorAll('[data-em]').forEach(b => b.onclick = () => {
+    const x = +b.dataset.em;
+    $('#eK').value = r1(base.kcal * x); $('#eP').value = r1(base.protein * x); $('#eC').value = r1(base.carbs * x); $('#eF').value = r1(base.fat * x);
+    document.querySelectorAll('[data-em]').forEach(o => o.classList.toggle('on', o === b));
+  });
+  $('#eDel').onclick = () => { const [rm] = day(k).meals.splice(i, 1); save(); closeSheet(); render(); toast(`${rm.name} verwijderd`, () => { day(k).meals.splice(i, 0, rm); save(); render(); }); };
+  $('#eSave').onclick = () => {
+    Object.assign(m, { name: $('#eN').value.trim() || m.name, kcal: num($('#eK').value), protein: num($('#eP').value), carbs: num($('#eC').value), fat: num($('#eF').value), time: $('#eT').value || m.time });
+    save(); closeSheet(); render(); toast('Aangepast.');
+  };
+}
 function addMeal(m) {
   const wasStreak = logStreak();
   day(viewDay).meals.push(m);
@@ -422,31 +690,11 @@ function addWorkout(type, extra = {}, k = viewDay) {
 const bind = {
   today() {
     bindHeader();
-    $('#photo').onchange = async e => {
-      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-      loading('Claude bekijkt je bord…');
-      try { reviewMeal(await analyzePhoto(f)); } catch (err) { sheet(`<h2>Mislukt</h2><p>${esc(err.message)}</p>`); }
-    };
-    $('#typeFood').onclick = () => {
-      const s = sheet(`<h2>Wat at je?</h2><textarea id="ft" rows="3" placeholder="bv. 2 boterhammen met kip curry en een appel"></textarea><button class="btn acc" id="fGo">Bereken</button>`);
-      $('#ft').focus();
-      $('#fGo').onclick = async () => { const t = $('#ft').value.trim(); if (!t) return; loading('Even rekenen…'); try { reviewMeal(await analyzeText(t)); } catch (err) { sheet(`<h2>Mislukt</h2><p>${esc(err.message)}</p>`); } };
-    };
-    $('#coach').onclick = async () => {
-      const t = totals(viewDay), g = S.settings;
-      loading('Even nadenken…');
-      try {
-        const raw = await ask(`Je bent een nuchtere sportvoedingscoach. Nederlands, kort, geen moraal. Concrete, makkelijk te halen opties (supermarkt, snel klaar, Belgisch). Waarden realistisch.
-
-Het is ${new Date().toTimeString().slice(0, 5)}. Gegeten vandaag: ${t.kcal.toFixed(0)} kcal, ${t.protein.toFixed(0)} g eiwit. Doel: ${g.kcal} kcal, ${g.protein} g eiwit. Maaltijden: ${day(viewDay).meals.map(m => m.name).join(', ') || 'nog niets'}. Training vandaag: ${day(viewDay).workouts.map(w => w.type).join(', ') || 'geen'}. Geef in één of twee zinnen advies voor de rest van de dag en 3 opties die passen in wat er nog over is.
-
-Antwoord met alleen JSON: {"advies": string, "opties": [{"naam": string, "kcal": number, "eiwit": number}]}`, { cache: false });
-        const out = { advies: String(raw?.advies || ''), opties: (Array.isArray(raw?.opties) ? raw.opties : []).map(o => ({ naam: String(o.naam || ''), kcal: num(o.kcal), eiwit: num(o.eiwit) })) };
-        sheet(`<h2>💡 Rest van de dag</h2><p>${esc(out.advies)}</p><ul class="items">${out.opties.map(o => `<li><span>${esc(o.naam)}</span><b>${n0(o.kcal)} · ${n0(o.eiwit)} g</b></li>`).join('')}</ul><button class="btn" id="cOk">Oké</button>`);
-        $('#cOk').onclick = closeSheet;
-      } catch (err) { sheet(`<h2>Mislukt</h2><p>${esc(err.message)}</p>`); }
-    };
+    $('#addFood').onclick = () => openFoodSheet([]);
+    if ($('#aiFood')) $('#aiFood').onclick = openAiSheet;
+    $('#coach').onclick = coachLocal;
     document.querySelectorAll('[data-recent]').forEach(b => b.onclick = () => { const r = S.recent[+b.dataset.recent]; addMeal({ ...r, time: new Date().toTimeString().slice(0, 5) }); });
+    document.querySelectorAll('[data-edit]').forEach(el => el.onclick = e => { if (!e.target.closest('.x')) editMeal(viewDay, +el.dataset.edit); });
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const k = viewDay, i = +b.dataset.del, [m] = day(k).meals.splice(i, 1); save(); render(); toast(`${m.name} verwijderd`, () => { day(k).meals.splice(i, 0, m); save(); render(); }); });
     document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const d = day(viewDay); d.water = Math.max(0, d.water + +b.dataset.w); save(); buzz(); render(); });
     document.querySelectorAll('[data-sport]').forEach(b => b.onclick = () => {
@@ -466,8 +714,8 @@ Antwoord met alleen JSON: {"advies": string, "opties": [{"naam": string, "kcal":
   },
   plan() {
     document.querySelectorAll('[data-plandone]').forEach(b => b.onclick = () => { const d = S.plan.days.find(x => x.dow === +b.dataset.plandone); addWorkout({ gym: 'Fitness', run: 'Lopen' }[d.type] || d.title, {}, today()); });
-    $('#pReset').onclick = () => { const old = S.plan; S.plan = defaultPlan(); save(); render(); toast('Standaardschema terug', () => { S.plan = old; save(); render(); }); };
-    $('#pGen').onclick = async () => {
+    $('#pUse').onclick = () => { const old = S.plan; S.plan = clone(PRESETS[+$('#pPreset').value]); save(); render(); scrollTo(0, 0); toast('Schema aangepast', () => { S.plan = old; save(); render(); }); };
+    if ($('#pGen')) $('#pGen').onclick = async () => {
       loading('Claude maakt je schema…');
       try {
         S.plan = cleanPlan(await ask(`Je bent een ervaren strength & conditioning coach. Je maakt een weekschema (7 dagen) dat fitness en lopen combineert zonder dat ze elkaar saboteren: zware beendagen niet vlak voor intervallen, minstens één rustdag. Fitness: oefening met sets × reps of tijd, 5-7 oefeningen, compound eerst. Lopen: duur en intensiteit (praattempo, tempo, intervallen). Nederlands, korte details. note: 1-2 zinnen over progressie.
@@ -480,6 +728,7 @@ ${PLAN_FORMAT}`, { cache: false }));
     };
   },
   progress() {
+    document.querySelectorAll('[data-kdel]').forEach(b => b.onclick = () => { const d = b.dataset.kdel, old = S.weights.find(w => w.date === d); S.weights = S.weights.filter(w => w.date !== d); save(); render(); toast('Meting verwijderd', () => { S.weights.push(old); save(); render(); }); });
     $('#kgAdd').onclick = () => { const kg = +$('#kg').value; if (!kg) return; S.weights = S.weights.filter(w => w.date !== today()); S.weights.push({ date: today(), kg }); save(); render(); toast('Gewicht bewaard.'); };
   },
   settings() {
@@ -488,6 +737,8 @@ ${PLAN_FORMAT}`, { cache: false }));
     num('#sKcal', 'kcal'); num('#sProt', 'protein'); num('#sWater', 'water'); num('#sSess', 'sessions');
     $('#sSports').onchange = e => { g.sports = e.target.value.split(',').map(s => s.trim()).filter(Boolean); save(); };
     $('#sTier').onchange = e => { g.tier = e.target.value; save(); };
+    $('#sAi').onchange = e => { g.ai = e.target.checked; save(); };
+    document.querySelectorAll('[data-fdel]').forEach(b => b.onclick = () => { const i = +b.dataset.fdel, [f] = S.foods.splice(i, 1); save(); render(); toast(`${f.n} verwijderd`, () => { S.foods.splice(i, 0, f); save(); render(); }); });
     $('#calc').onclick = () => {
       const w = +$('#cW').value, h = +$('#cH').value, a = +$('#cA').value;
       if (!w || !h || !a) { toast('Vul gewicht, lengte en leeftijd in.'); return; }
@@ -498,8 +749,8 @@ ${PLAN_FORMAT}`, { cache: false }));
     };
     $('#exp').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Back-up gekopieerd. Plak ze in een notitie of mail aan jezelf.'); } catch { sheet(`<h2>Kopieer deze tekst</h2><textarea rows="8" readonly>${esc(JSON.stringify(S))}</textarea>`); } };
     $('#imp').onclick = () => {
-      sheet(`<h2>Back-up terugzetten</h2><textarea id="impT" rows="6" placeholder="Plak hier je back-up"></textarea><button class="btn acc" id="impGo">Terugzetten</button><small>Dit vervangt wat er nu staat.</small>`);
-      $('#impGo').onclick = () => { try { const v = JSON.parse($('#impT').value); if (!v.days) throw 0; S = { ...S, ...v, settings: { ...DEFAULTS, ...(v.settings || {}) } }; save(); closeSheet(); render(); toast('Back-up teruggezet.'); } catch { toast('Ongeldige back-up.'); } };
+      sheet(`<h2>Back-up terugzetten</h2><textarea id="impT" rows="6" placeholder="Plak hier je back-up"></textarea><button class="btn acc" id="impGo">Terugzetten</button><small>Dagen uit de back-up vervangen dezelfde dagen hier. Instellingen, schema en gewicht worden overschreven.</small>`);
+      $('#impGo').onclick = () => { try { const v = JSON.parse($('#impT').value); if (!v.days) throw 0; S = { ...S, ...v, days: { ...S.days, ...v.days }, foods: Array.isArray(v.foods) ? v.foods : S.foods, settings: { ...DEFAULTS, ...(v.settings || {}) } }; save(); closeSheet(); render(); toast('Back-up teruggezet.'); } catch { toast('Ongeldige back-up.'); } };
     };
   },
 };
@@ -510,6 +761,6 @@ function bindHeader() {
 // ---------- start ----------
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; closeSheet(); render(); scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && viewDay !== today() && tab === 'today') { viewDay = today(); render(); } if (document.hidden) flush(); });
-load().then(() => { render(); if (location.hash === '#foto') $('#photo')?.click(); });
+load().then(() => { render(); if (location.hash === '#eten') openFoodSheet([]); });
 window.__fuel = { get S() { return S; }, get mode() { return mode; } }; // voor tests
 }
