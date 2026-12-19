@@ -12,12 +12,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
+<meta name="claude:search" content="Fuel is a mobile food and training tracker. Search a built-in food list or your own products to log calories and protein, or let Claude estimate a photo; tick off gym or running sessions, keep daily and weekly streaks, follow a weekly gym and running plan, and log water and weight. Dark app with an orange calorie ring, flame streak badges and a bottom tab bar, like a calorie counter or fitness log.">
 <style>
-:root{--bg:#0f0f12;--card:#1a1a20;--card2:#24242c;--ink:#f4f4f6;--ink2:#9a9aa8;--line:#ffffff17;--track:#2c2c35;
+:root{color-scheme:dark;--bg:#0f0f12;--card:#1a1a20;--card2:#24242c;--ink:#f4f4f6;--ink2:#9a9aa8;--line:#ffffff17;--track:#2c2c35;
  --acc:#ff7a1a;--acc2:#ffb020;--p:#5ad1a0;--warn:#ff4d5e;--blue:#59a8ff;--f:system-ui,-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 var(--f)}
 button,input,select,textarea{font:inherit;color:inherit}
+#app>*,.sh>*,.card>*{min-width:0}
+html,body{overflow-x:hidden}
 #app{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 8px) 14px calc(env(safe-area-inset-bottom) + 96px);display:grid;gap:14px}
 h1{margin:0;font-size:28px;letter-spacing:-.02em}h2{margin:0 0 10px;font-size:17px;display:flex;justify-content:space-between;align-items:baseline}
 h2 small{color:var(--ink2);font-weight:500;font-size:13px}
@@ -43,7 +46,7 @@ h2 small{color:var(--ink2);font-weight:500;font-size:13px}
 .mini{display:flex;gap:12px;font-size:13px;color:var(--ink2)}
 .hint{margin:4px 0 0;font-size:13px;color:var(--ink2)}
 .add{display:grid;gap:10px}
-.big{display:flex;align-items:center;justify-content:center;height:64px;border-radius:20px;font-size:18px;font-weight:650;cursor:pointer;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#1a0d00;box-shadow:0 10px 30px -12px var(--acc)}
+.big{border:0;width:100%;display:flex;align-items:center;justify-content:center;height:64px;border-radius:20px;font-size:18px;font-weight:650;cursor:pointer;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#1a0d00;box-shadow:0 10px 30px -12px var(--acc)}
 .row2{display:flex;gap:10px}.row2>*{flex:1}
 .btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border:0;border-radius:14px;background:var(--card2);padding:0 14px;font-weight:600;cursor:pointer;text-align:center}
 .btn.acc{background:var(--acc);color:#1a0d00}.btn.ghost{background:transparent;border:1px solid var(--line)}
@@ -88,10 +91,12 @@ details li{display:flex;justify-content:space-between;gap:10px;font-size:15px}de
 .note{color:var(--ink2);font-size:13px;margin:0 4px}
 .tb{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:14px}.tb th{text-align:right;color:var(--ink2);font-weight:500;font-size:12px}
 .tb td{padding:6px 0;border-top:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}.tb td:first-child,.tb th:first-child{text-align:left}
-.kbars{position:relative;display:flex;gap:8px;align-items:flex-end;height:110px}
-.kbars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
-.kbars i{width:100%;background:var(--acc);border-radius:8px 8px 4px 4px;min-height:3px}.kbars i.over{background:var(--warn)}.kbars small{font-size:11px;color:var(--ink2)}
-.kbars .goal{position:absolute;left:0;right:0;border-top:1px dashed var(--ink2);opacity:.5;margin-bottom:18px}
+.kbars{display:flex;gap:8px}
+.kbars>div{flex:1;display:grid;gap:4px;justify-items:center}
+.kb{position:relative;width:100%;height:96px}
+.kb i{position:absolute;left:0;right:0;bottom:0;background:var(--acc);border-radius:8px 8px 4px 4px;min-height:3px}.kb i.over{background:var(--warn)}
+.kb b{position:absolute;left:-4px;right:-4px;border-top:2px dashed var(--ink2);opacity:.55}
+.kbars small{font-size:11px;color:var(--ink2)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
 .cal small{font-size:11px;color:var(--ink2)}
 .cal div{aspect-ratio:1;border-radius:10px;background:var(--card2);display:grid;place-items:center;font-size:12px;color:var(--ink2);position:relative}
@@ -105,7 +110,8 @@ nav button span{font-size:22px;filter:grayscale(1);opacity:.6}nav button.on{colo
 #sheet.on{opacity:1;pointer-events:auto}
 .sh{width:100%;max-width:560px;max-height:88vh;overflow:auto;background:var(--card);border-radius:24px 24px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 20px);display:grid;gap:12px;transform:translateY(30px);transition:transform .25s}
 #sheet.on .sh{transform:none}
-.sh h2{margin:0}.sh p{margin:0;color:#d6d6de}
+.sh{position:relative}.shx{position:absolute;top:10px;right:10px;width:40px;height:40px;border:0;border-radius:50%;background:var(--card2);color:var(--ink2);font-size:16px;cursor:pointer}
+.sh h2{margin:0;padding-right:44px}.sh p{margin:0;color:#d6d6de}
 .rv{width:96px;height:96px;border-radius:18px;object-fit:cover;justify-self:center}
 .sh .title{font-size:18px;font-weight:650;width:100%}
 .rvtot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}.rvtot div{background:var(--card2);border-radius:12px;padding:8px 0}.rvtot b{display:block;font-size:20px}.rvtot small{color:var(--ink2);font-size:11px}
@@ -116,12 +122,26 @@ nav button span{font-size:22px;filter:grayscale(1);opacity:.6}nav button.on{colo
 .load{display:grid;justify-items:center;gap:14px;padding:30px 0}.spin{width:44px;height:44px;border-radius:50%;border:4px solid var(--track);border-top-color:var(--acc);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:650;opacity:0;transition:.25s;z-index:20;max-width:90%;text-align:center}
+.meal{cursor:pointer}
+.search{min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card2);padding:0 14px;width:100%;font-size:16px}
+.results,.ideas{display:grid;gap:6px;max-height:42vh;overflow:auto}
+.fi{display:grid;gap:2px;text-align:left;border:1px solid var(--line);background:var(--card2);border-radius:14px;padding:10px 12px;cursor:pointer}
+.fi small{color:var(--ink2);font-size:13px}.fi em{font-style:normal;font-size:11px;font-weight:700;color:var(--acc);margin-left:4px}
+.bk{display:grid;gap:10px}.bk:empty{display:none}
+.seg.wrap{flex-wrap:wrap;gap:3px}.seg.wrap button{flex:1 0 30%;padding:8px 6px}.seg small{opacity:.7;font-size:12px}
+.qty{display:grid;grid-template-columns:56px 1fr 56px;gap:10px;align-items:center;text-align:center}.qty b{display:block;font-size:24px}.qty small{color:var(--ink2);font-size:12px}.qty .btn{font-size:22px}
+.qrow{display:flex!important;flex-direction:row!important;align-items:center;gap:10px}.qrow span{color:var(--ink2)}
+.tg{display:flex!important;grid-template-columns:none;align-items:center;gap:10px;color:var(--ink)!important}.tg input{width:22px;height:22px;flex:none;min-height:0}
+:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+#toast{pointer-events:none}#toast.on button{pointer-events:auto}
+#toast button{padding:6px 0;margin-left:10px;border:0;background:none;color:var(--acc);font-weight:800;cursor:pointer}
+.banner{background:#3a1c08;color:var(--acc2);border-radius:14px;padding:10px 12px;font-size:14px}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div class="load"><div class="spin"></div><p>Fuel laden…</p></div></div>
 <nav>
  <button data-tab="today" class="on"><span>🔥</span>Vandaag</button>
  <button data-tab="sport"><span>🏋️</span>Sport</button>
@@ -131,6 +151,7 @@ nav button span{font-size:22px;filter:grayscale(1);opacity:.6}nav button.on{colo
 </nav>
 <div id="sheet"></div>
 <div id="toast" role="status"></div>
+<script src="foods.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -8,6 +8,7 @@ let S = { settings: { ...DEFAULTS }, days: {}, weights: [], plan: null, recent: 
 let DB = null, BASE = null, mode = 'none', ready = false;
 const saved = {}; // doc-id -> laatst bewaarde JSON
 const C = () => window.claude;
+const STANDALONE = !window.claude; // als losse app op het beginscherm: alles lokaal, zonder Claude
 
 function applyDoc(id, v) {
   saved[id] = JSON.stringify(v);
@@ -40,10 +41,12 @@ async function load() {
     try {
       for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('fuel:')) applyDoc(k.slice(5), JSON.parse(localStorage.getItem(k))); }
       mode = 'local'; ready = true;
-      banner('Niet aangemeld bij Claude: alles blijft enkel in deze browser. Open Fuel in de Claude-app om te synchroniseren.');
+      if (STANDALONE) navigator.storage?.persist?.().catch(() => {});
+      else banner('Niet aangemeld bij Claude: alles blijft enkel in deze browser. Open Fuel in de Claude-app om te synchroniseren.');
     } catch { banner('Opslag is hier niet beschikbaar: wat je invoert verdwijnt bij herladen.'); }
   }
   if (!S.plan) S.plan = defaultPlan();
+  if (STANDALONE) S.settings.ai = false;
 }
 function docsOf() {
   const o = { meta: { settings: S.settings, weights: S.weights, plan: S.plan, recent: S.recent, foods: S.foods } };
@@ -597,12 +600,12 @@ function viewSettings() {
     <button id="calc" class="btn">Bereken en vul in</button>
     <small>Mifflin-St Jeor × activiteit. Eiwit: 1.8 g per kg. Een startpunt: na 2 weken bijsturen op je gewichtstrend.</small>
   </section>
-  <section class="card form col">
+  ${STANDALONE ? '' : `<section class="card form col">
     <h2>Claude</h2>
     <label class="tg"><input type="checkbox" id="sAi" ${g.ai ? 'checked' : ''}><span>Claude-functies tonen (foto of tekst schatten, schema op maat)</span></label>
     <label>Nauwkeurigheid<select id="sTier"><option value="default" ${g.tier !== 'complex' ? 'selected' : ''}>Standaard (snel, spaart je limiet)</option><option value="complex" ${g.tier === 'complex' ? 'selected' : ''}>Nauwkeurigst (trager, verbruikt meer)</option></select></label>
     <small>Alles behalve de ✨-functies werkt zonder Claude. De ✨-functies lopen via je eigen Claude-abonnement: geen extra kosten, wel binnen je gewone gebruikslimiet.</small>
-  </section>
+  </section>`}
   <section class="card"><h2>Eigen producten <small>${S.foods.length}</small></h2>
     ${S.foods.length ? `<ul class="wl">${S.foods.map((f, i) => `<li>${esc(f.n)} · ${n0(f.k)} kcal/100 ${unit(f)}<button class="x" data-fdel="${i}" aria-label="Verwijderen">✕</button></li>`).join('')}</ul>` : '<p class="empty">Voeg producten toe via Eten toevoegen → Eigen product.</p>'}
   </section>
@@ -610,13 +613,14 @@ function viewSettings() {
     <h2>Back-up</h2>
     <button id="exp" class="btn">Kopieer alles (JSON)</button>
     <button id="imp" class="btn ghost">Plak een back-up</button>
-    <small>${mode === 'db' ? 'Je gegevens staan privé in je Claude-account: enkel jij ziet ze, op elk toestel.' : 'Je gegevens staan enkel in deze browser.'}</small>
+    <small>${mode === 'db' ? 'Je gegevens staan privé in je Claude-account: enkel jij ziet ze, op elk toestel.' : 'Je gegevens staan enkel op deze gsm. Kopieer af en toe een back-up naar een notitie, zeker voor je van gsm wisselt.'}</small>
   </section>`;
 }
 
 // ---------- sheets ----------
 function sheet(html) {
-  const s = $('#sheet'); s.innerHTML = `<div class="sh">${html}</div>`; s.classList.add('on');
+  const s = $('#sheet'); s.innerHTML = `<div class="sh"><button class="shx" aria-label="Sluiten">✕</button>${html}</div>`; s.classList.add('on');
+  s.querySelector('.shx').onclick = closeSheet;
   s.onclick = e => { if (e.target === s) closeSheet(); };
   return s;
 }
@@ -736,8 +740,8 @@ ${PLAN_FORMAT}`, { cache: false }));
     const num = (id, f) => $(id).onchange = e => { const v = +e.target.value; if (v > 0) { g[f] = v; save(); } };
     num('#sKcal', 'kcal'); num('#sProt', 'protein'); num('#sWater', 'water'); num('#sSess', 'sessions');
     $('#sSports').onchange = e => { g.sports = e.target.value.split(',').map(s => s.trim()).filter(Boolean); save(); };
-    $('#sTier').onchange = e => { g.tier = e.target.value; save(); };
-    $('#sAi').onchange = e => { g.ai = e.target.checked; save(); };
+    if ($('#sTier')) $('#sTier').onchange = e => { g.tier = e.target.value; save(); };
+    if ($('#sAi')) $('#sAi').onchange = e => { g.ai = e.target.checked; save(); };
     document.querySelectorAll('[data-fdel]').forEach(b => b.onclick = () => { const i = +b.dataset.fdel, [f] = S.foods.splice(i, 1); save(); render(); toast(`${f.n} verwijderd`, () => { S.foods.splice(i, 0, f); save(); render(); }); });
     $('#calc').onclick = () => {
       const w = +$('#cW').value, h = +$('#cH').value, a = +$('#cA').value;
@@ -762,5 +766,6 @@ function bindHeader() {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; closeSheet(); render(); scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && viewDay !== today() && tab === 'today') { viewDay = today(); render(); } if (document.hidden) flush(); });
 load().then(() => { render(); if (location.hash === '#eten') openFoodSheet([]); });
+if (STANDALONE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 window.__fuel = { get S() { return S; }, get mode() { return mode; } }; // voor tests
 }

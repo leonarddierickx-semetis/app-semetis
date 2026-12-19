@@ -1,7 +1,7 @@
 {
   "name": "Fuel",
   "short_name": "Fuel",
-  "description": "Eten fotograferen, calorieën en eiwit, sport en streaks.",
+  "description": "Calorieën en eiwit, sport, streaks en trainingsschema.",
   "lang": "nl",
   "start_url": "./",
   "scope": "./",
@@ -13,5 +13,5 @@
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ],
-  "shortcuts": [{ "name": "Foto van eten", "url": "./#foto", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }]
+  "shortcuts": [{ "name": "Eten toevoegen", "url": "./#eten", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }]
 }
