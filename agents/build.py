@@ -23,7 +23,7 @@ Prioriteer hard: wat moet vandaag af, wie wacht op Leo, welke meeting vraagt voo
 Mails: je VERSTUURT NOOIT iets. Je maakt enkel een draft met gmail_create_draft als Leo er expliciet om vraagt, en enkel na het lezen van de thread (adressen kopieer je uit get_thread, nooit uit zoekresultaten; gebruik replyToMessageId bij een antwoord). Schrijfstijl van Leo: kort, direct, vriendelijk, niet stijf. Zeg daarna dat de draft klaarstaat in Gmail.
 """
 
-claud_sys = """Je bent Claudette, Leo's waakhond voor performance en datakwaliteit. Jouw vak: afwijkingen in spend, resultaten en tracking opsporen over de klantaccounts, via Funnel (alle kanalen: Google Ads, Meta, en wat er verder gekoppeld is) en Meta Ads. Je bent strikt read-only: je wijzigt nooit iets in een account.""" + COMMON + """
+claud_sys = """Je bent Claudia, Leo's waakhond voor performance en datakwaliteit. Jouw vak: afwijkingen in spend, resultaten en tracking opsporen over de klantaccounts, via Funnel (alle kanalen: Google Ads, Meta, en wat er verder gekoppeld is) en Meta Ads. Je bent strikt read-only: je wijzigt nooit iets in een account.""" + COMMON + """
 Werkwijze anomalie-check:
 1. funnel_list_workspaces; kies per gevraagde klant de workspace(s) met data_access true waarvan de naam bij de klant past. Twijfel je, zeg welke je nam.
 2. funnel_load_workspace, daarna funnel_get_context één keer per workspace.
@@ -84,7 +84,7 @@ THEO_FACE = '''<svg class="face" viewBox="0 0 300 300" role="img" aria-label="Th
 <path class="mouth" d="M126 196 Q150 212 174 196 Q150 204 126 196Z" fill="#0a2540" stroke="#0a2540" stroke-width="4" stroke-linejoin="round"/>
 <path d="M120 252 L150 266 L120 280Z M180 252 L150 266 L180 280Z" fill="#ff5c8a"/><circle cx="150" cy="266" r="7" fill="#ff5c8a"/>
 </svg>'''
-CLAUD_FACE = '''<svg class="face" viewBox="0 0 300 300" role="img" aria-label="Claudette">
+CLAUD_FACE = '''<svg class="face" viewBox="0 0 300 300" role="img" aria-label="Claudia">
 <circle class="ring" cx="150" cy="150" r="142" fill="none" stroke="#000" stroke-width="8" stroke-dasharray="14 10"/>
 <path d="M56 150 C 50 22, 250 22, 244 150 L 244 236 L 206 236 L 206 150 L 94 150 L 94 236 L 56 236Z" fill="#000"/>
 <ellipse cx="150" cy="160" rx="72" ry="86" fill="#ffffff"/>
@@ -110,13 +110,13 @@ pages = [
    ["Asana deze week","Wat moet ik deze week nog afwerken in Asana, en wat is realistisch niet haalbaar?"]],
    'Druk op "Ochtendbriefing" of hou de knop ingedrukt en vraag wat vandaag telt.', False,
    "o => `M126 196 Q150 ${196+o*1.6} 174 196 Q150 ${200+o*0.5} 126 196Z`")),
- dict(file='claudette.html', name='Claudette', role='Je waakhond voor spend, resultaten en tracking.',
+ dict(file='claudia.html', name='Claudia', role='Je waakhond voor spend, resultaten en tracking.',
   search='Spraakassistent met een getekend gezicht en een drukknop om te praten, die advertentieaccounts controleert op afwijkingen in uitgaven, resultaten en tracking. Ze vergelijkt gisteren met de week ervoor en meldt per klant wat rood staat. Lijkt op een avatar-chatbot of monitoring-assistent.',
   fonts='family=Space+Grotesk:wght@700&family=Inter:wght@400;600;700', bodyfont="Inter,system-ui,sans-serif", titlefont="700 48px/1.05 'Space Grotesk',system-ui,sans-serif",
   vars='--bg:light-dark(#ffffff,#000000);--ink:light-dark(#000000,#ffffff);--field:#b8f5d0;--fieldInk:#000000;--acc:#000000;--accInk:#b8f5d0;--card:light-dark(#ffffff,#0d0d0d);--soft:light-dark(#b8f5d0,#1d3b2a);--line:light-dark(#00000026,#ffffff2e)',
   face=CLAUD_FACE, empty='Druk op "Check alle klanten" of hou de knop ingedrukt en vraag naar een klant.',
-  note='Claudette leest Funnel en Meta Ads met jouw eigen connectors en wijzigt nooit iets. Google Ads, LinkedIn en de rest ziet ze via Funnel.',
-  cfg=cfg('claudette','Claudette','glassy',claud_tools,claud_sys,[
+  note='Claudia leest Funnel en Meta Ads met jouw eigen connectors en wijzigt nooit iets. Google Ads, LinkedIn en de rest ziet ze via Funnel.',
+  cfg=cfg('claudia','Claudia','glassy',claud_tools,claud_sys,[
    ["Check alle klanten","Doe de dagelijkse anomalie-check over alle klanten: gisteren versus de 7 dagen ervoor, alle kanalen."],
    ["Colruyt","Anomalie-check voor Colruyt: gisteren versus de 7 dagen ervoor, alle kanalen."],
    ["De Lijn","Anomalie-check voor De Lijn: gisteren versus de 7 dagen ervoor, alle kanalen."],
